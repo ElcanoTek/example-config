@@ -144,6 +144,7 @@ MANIFEST="$DIR/manifest.yaml"
 
 b "MCP installer — bundle: $DIR"
 command -v python3 >/dev/null 2>&1 || { err "python3 is required."; exit 1; }
+python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' || { err "Python 3.11+ is required (found $(python3 --version 2>&1))."; exit 1; }
 
 # ── venv + deps (skipped for --list to keep it instant) ───────────────────────
 VENV="$DIR/.venv"
