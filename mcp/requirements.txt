@@ -31,4 +31,4 @@ pytest-asyncio
 respx
 ruff
 # Brand helpers (assets/make-share-card.py); not used by the servers.
-pillow
+pillow>=13.0.0

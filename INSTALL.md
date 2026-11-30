@@ -397,6 +397,6 @@ failing usually just means `EXAMPLE_API_KEY` isn't set.
 - **`example_api` won't connect:** it's gated on `EXAMPLE_API_KEY`. Export the
   key in the shell that launches the agent, then restart. `knowledge_base` needs
   no credentials and should connect on its own.
-- **`python3` / `git` required:** the installer needs `python3` to build the venv
+- **`python3` (3.11+) / `git` required:** the installer needs Python 3.11+ (`python3`) to build the venv
   and run the servers, and `git` only when it has to clone the bundle.
 - **Re-running is safe** — the installer never overwrites another server's config.

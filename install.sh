@@ -144,20 +144,30 @@ MANIFEST="$DIR/manifest.yaml"
 
 b "MCP installer — bundle: $DIR"
 command -v python3 >/dev/null 2>&1 || { err "python3 is required."; exit 1; }
+python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' || { err "Python 3.11+ is required (found $(python3 --version 2>&1))."; exit 1; }
 
 # ── venv + deps (skipped for --list to keep it instant) ───────────────────────
 VENV="$DIR/.venv"
 PY="$VENV/bin/python"
 ensure_venv() {
+  if [ -x "$PY" ] && ! "$PY" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' >/dev/null 2>&1; then
+    i "Recreating venv at $VENV (requires Python 3.11+)"
+    rm -rf "$VENV"
+  fi
   if [ ! -x "$PY" ]; then
     i "Creating venv at $VENV"
     python3 -m venv "$VENV" </dev/null
   fi
-  # pyyaml powers the manifest parser below; the rest run the servers.
-  if ! "$PY" -c 'import yaml' >/dev/null 2>&1; then
+  local req="$DIR/mcp/requirements.txt"
+  local stamp="$VENV/.requirements.sha256"
+  local want
+  want=$("$PY" -c 'import hashlib, pathlib, sys; print(hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes()).hexdigest())' "$req")
+  # Reconcile deps whenever pyyaml is missing or mcp/requirements.txt changed.
+  if ! "$PY" -c 'import yaml' >/dev/null 2>&1 || [ ! -f "$stamp" ] || [ "$(cat "$stamp")" != "$want" ]; then
     i "Installing dependencies (mcp/requirements.txt)…"
     "$PY" -m pip install --quiet --upgrade pip </dev/null >/dev/null 2>&1 || true
-    "$PY" -m pip install --quiet -r "$DIR/mcp/requirements.txt" </dev/null
+    "$PY" -m pip install --quiet -r "$req" </dev/null
+    printf '%s\n' "$want" > "$stamp"
   fi
 }
 # For --list we still need a YAML reader. Prefer the venv; fall back to system
