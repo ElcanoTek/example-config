@@ -32,6 +32,40 @@ Call `mcp_lens_create_job` with exactly one input:
   starting, because it costs money.
 - **Never start a second job for the same list** while one is queued or
   running. If unsure, check `mcp_lens_list_jobs` first.
+- **A big spreadsheet** (tens of MB, such as a deal library): read it once per
+  chat, save just the rows and columns the task needs to a file in the
+  workspace (for example a pickle or parquet file), and work from that copy.
+  Reopening the whole workbook at every step is slow.
+
+### Reuse earlier ratings first
+
+Lens keeps every job run on this deployment, so most identifiers in a new list
+may already be rated. Unless the user asks to "classify fresh", send Lens only
+the identifiers it has not rated recently:
+
+1. `mcp_lens_list_jobs`: completed jobs only, newest first, from the last 90
+   days. Ignore cancelled and failed jobs.
+2. Download each earlier job's `output` (and its `categories`) at most once per
+   chat and keep them in the workspace. For each identifier, keep the rating
+   from the newest job that has it, and stop once every identifier is covered.
+3. Reuse a rating only when it fits this request:
+   - the job answered every custom category this request needs, with the same
+     name, question text, `type` and (for a choice) `options`. Check the job's
+     `categories` file; a category whose choices changed is a new question;
+   - its `Type` matches what the identifier is (`WEBSITE` for a domain, `IOS`
+     or `ANDROID` for a mobile app, `CTV` for a CTV bundle ID).
+4. Before the approval card, say how many identifiers are reused (and from
+   which job ids) and how many go to Lens.
+
+### Send each kind of identifier the right way
+
+- Send CTV bundle IDs as their own CTV file, separate from domains and mobile
+  apps. A CTV ID sent as a mobile app (or the other way round) fails or comes
+  back with the wrong `Type`.
+- A 5 to 8 digit number on a web or mobile (non-CTV) list is usually an
+  exchange's internal ID, not an app ID (iOS app IDs are 9 or 10 digits). Don't
+  send it to Lens; list it as not checkable.
+- Never guess an identifier the source doesn't give.
 
 In chat, `create_job` waits for the user to approve it on a card, because the
 spend can't be undone. Say what you are about to run (list size, options)
@@ -79,8 +113,12 @@ so:
   Language, Political_Leaning, Audience_Size, Bot_Protection, Scrape_Mode
   (`research` means classified from web research because the site blocked
   crawling) and Cost_USD.
-- `Failed` rows are sites that couldn't be reached or researched. Say how many
-  there are rather than hiding them.
+- `Failed` rows are sites Lens couldn't reach or research. **Failed says
+  nothing about quality**: large, reputable apps fail too (The Weather Channel
+  and MLB apps have). Never put a Failed row, or anything else Lens could not
+  rate, on a block, removal or exclusion list. Report them separately as
+  "Lens couldn't check", with how many there are and what might help (a
+  different identifier, the CTV file). Don't hide them.
 
 ## Custom categories
 
