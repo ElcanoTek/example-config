@@ -32,7 +32,7 @@ Call `mcp_lens_create_job` with exactly one input:
   starting, because it costs money.
 - **Never start a second job for the same list** while one is queued or
   running. If unsure, check `mcp_lens_list_jobs` first.
-- **A big spreadsheet** (tens of MB, such as a deal library): read it once per
+- **A big spreadsheet** (tens of MB, such as a full list of deals): read it once per
   chat, save just the rows and columns the task needs to a file in the
   workspace (for example a pickle or parquet file), and work from that copy.
   Reopening the whole workbook at every step is slow.
@@ -47,15 +47,21 @@ the identifiers it has not rated recently:
    days. Ignore cancelled and failed jobs.
 2. Download each earlier job's `output` (and its `categories`) at most once per
    chat and keep them in the workspace. For each identifier, keep the rating
-   from the newest job that has it, and stop once every identifier is covered.
+   from the newest job that rated it, and stop once every identifier is
+   covered. A `Quality: Failed` row is not a rating: it never covers an
+   identifier, so keep looking in older jobs. If the only rows are Failed
+   ones, an identifier that failed within the last 7 days can be reported as
+   "Lens couldn't check" without sending it again (unless the user asks to
+   retry failed rows); one that last failed earlier goes to Lens again.
 3. Reuse a rating only when it fits this request:
    - the job answered every custom category this request needs, with the same
      name, question text, `type` and (for a choice) `options`. Check the job's
      `categories` file; a category whose choices changed is a new question;
    - its `Type` matches what the identifier is (`WEBSITE` for a domain, `IOS`
      or `ANDROID` for a mobile app, `CTV` for a CTV bundle ID).
-4. Before the approval card, say how many identifiers are reused (and from
-   which job ids) and how many go to Lens.
+4. Before the approval card, say how many identifiers are reused, from which
+   job ids and how old the oldest of those ratings is, and how many go to
+   Lens. The user can ask to "classify fresh" to rate everything again.
 
 ### Send each kind of identifier the right way
 
