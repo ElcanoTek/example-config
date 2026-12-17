@@ -1310,3 +1310,47 @@ remote_mcp_catalog: []
 # directory (one YAML file per set; see evals/example.yaml). Replay + gate them
 # with `fleet eval run <set>`, and grow them from real runs with
 # `fleet eval capture`. See fleet docs/EVALS.md.
+
+# ── Approval alerts (direct MCP, no LLM) ───────────────────────────────────
+# Fired directly by fleet whenever a blocking approval card is staged for a
+# user (docs/APPROVAL-ALERTS.md). Rules run in order without invoking an LLM:
+#   1) Slack (optional): stays dark until FLEET_APPROVAL_ALERT_SLACK_CHANNEL is
+#      set in fleet's host env (accepts a Slack channel ID C... or a user ID
+#      U... for a DM) and the user (or workspace) connects Slack under
+#      Settings -> Connections. audience: once avoids duplicate channel pings in
+#      Multiplayer chats; stop_on_success skips the email fallback below.
+#   2) Email (default): sends via this bundle's ses_outbound connector with
+#      audience: participants (alerts the owner in 1:1 chats and every active
+#      participant in Multiplayer chats; switch to actor or owner if preferred)
+#      and private: true (kept out of the shared Outbox). Stays dark if
+#      ses_outbound is not configured.
+# To add another alert channel (e.g., SMS/texting), add its MCP server above
+# (or connect a remote MCP) and append a rule naming its server, tool, and args.
+approval_alerts:
+  - name: slack-channel
+    enabled_env: ["FLEET_APPROVAL_ALERT_SLACK_CHANNEL"]
+    server: slack
+    source: remote
+    tool: slack_send_message
+    audience: once
+    stop_on_success: true
+    args:
+      channel_id: "${FLEET_APPROVAL_ALERT_SLACK_CHANNEL:-}"
+      message: "*Action needed in {{.AppName}}* — {{.UserEmail}} has an approval waiting ({{.ToolLabel}}) in *{{.ConversationTitle}}*.\n<{{.ChatURL}}|Open chat to review>"
+
+  - name: email-owner
+    server: ses_outbound
+    source: bundle
+    tool: send_email
+    audience: participants
+    args:
+      to_email: "{{.RecipientEmail}}"
+      subject: "[{{.AppName}}] Action needed: approval waiting"
+      content: |
+        Action is needed in {{.AppName}} before your conversation can continue.
+
+        Conversation: {{.ConversationTitle}}
+        Waiting for approval: {{.ToolLabel}}
+        Open chat: {{.ChatURL}}
+      content_type: "text/plain"
+      private: true
