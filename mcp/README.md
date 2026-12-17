@@ -141,3 +141,9 @@ different location without editing code, set `HANDBOOK_PATH` to its absolute
 path. For anything beyond a flat JSON file (a wiki export, a vector store),
 replace the `_load_articles` loader and the `kb_search` scorer — the tool
 signatures can stay the same so the manifest and personas do not change.
+
+> **Approval alerts:** When `ses_outbound` is enabled, Fleet also sends automatic
+> plain-text approval-needed alerts (`private: true`, kept out of the shared
+> Outbox) directly via `send_email` (no LLM, no nested approval card) to the
+> conversation owner / active Multiplayer participants, per `approval_alerts:`
+> in `manifest.yaml`.

@@ -630,3 +630,26 @@ Released under the [MIT License](LICENSE).
 Fleet can display this bundle in English, Spanish and Portuguese. See
 [the locale catalog guide](locales/README.md) for the language selector,
 compatibility and translation checks.
+
+## Approval alerts (direct MCP, no LLM)
+
+`manifest.yaml` configures Fleet's deterministic `approval_alerts:` rules
+(`ElcanoTek/fleet` `docs/APPROVAL-ALERTS.md`). Whenever a blocking approval card
+is staged in chat, Fleet sends an out-of-band alert directly through the
+configured MCP server without invoking an LLM (carrying only the conversation
+title, deep link, and waiting action — never the staged tool arguments):
+
+1. **Slack (`slack-channel`, optional — off by default):** gated on
+   `FLEET_APPROVAL_ALERT_SLACK_CHANNEL` in Fleet's host env (accepts a Slack
+   channel ID `C...` or a Slack user ID `U...` for a DM) and a connected Slack
+   remote MCP under **Settings → Connections**. Uses `audience: once` and
+   `stop_on_success: true`, skipping the email fallback below when Slack
+   delivers.
+2. **Email (`email-owner`, default when `ses_outbound` is enabled):** sends a
+   plain-text alert via `ses_outbound` (`send_email`) with `private: true`
+   (kept out of the shared Outbox) and `audience: participants` (alerts the
+   owner in 1:1 chats, and the owner, actor, and explicitly added non-excluded
+   participants in Multiplayer chats). Unlike agent-initiated emails, these
+   system approval alerts are dispatched directly by Fleet without a nested
+   approval card. Set `enabled: false` on the rule (or change `audience` to
+   `actor` / `owner`) in `manifest.yaml` to customize or disable.
