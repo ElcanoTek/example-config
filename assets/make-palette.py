@@ -27,6 +27,10 @@ only as graphics (fills, borders, checkbox ticks, active bars, a chart series
 in generated cards), never as text. The original hexes stay in the comments,
 so a reviewer can see what was moved and why.
 
+It also measures ``text_primary`` on the user's own chat bubble, which fleet
+(#2422) paints as a tint of ``primary`` over ``background`` (14% light, 22%
+dark) with ``text_primary`` text and links on it: that pair needs 4.5:1 too.
+
 ``--check`` reads ``manifest.yaml`` and exits non-zero if any pair falls below
 those floors; the bundle's tests run it. Fleet since #1830 also darkens a filled
 button under its label at runtime, so a label pair that fails here is already
