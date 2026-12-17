@@ -129,6 +129,8 @@ manifest never provides means the subprocess never receives it.
 - **Colors stay contrast-checked.** Change `branding.colors` with
   `assets/make-palette.py`, or rerun its `--check` (the tests do) after a hand
   edit; the email theme and `chart_colors` must follow the same palette.
+  The check includes `text_primary` on fleet's user chat bubble (a 14% light /
+  22% dark tint of `primary` over `background`).
 
 ## Where to look
 

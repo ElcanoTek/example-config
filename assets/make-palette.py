@@ -27,6 +27,10 @@ only as graphics (fills, borders, checkbox ticks, active bars, a chart series
 in generated cards), never as text. The original hexes stay in the comments,
 so a reviewer can see what was moved and why.
 
+It also measures ``text_primary`` on the user's own chat bubble, which fleet
+(#2422) paints as a tint of ``primary`` over ``background`` (14% light, 22%
+dark) with ``text_primary`` text and links on it: that pair needs 4.5:1 too.
+
 ``--check`` reads ``manifest.yaml`` and exits non-zero if any pair falls below
 those floors; the bundle's tests run it. Fleet since #1830 also darkens a filled
 button under its label at runtime, so a label pair that fails here is already
@@ -555,6 +559,13 @@ PAIRS = [
 ]
 
 
+# fleet paints the user's own chat bubble as a tint of `primary` over the page
+# (web/src/app/globals.css --chat-bubble-user: 14% light / 22% dark) with
+# text_primary on it, and links inside it in text_primary too. Fleet derives the
+# tint, so the check measures it the same way.
+BUBBLE_TINT = {"light": 0.14, "dark": 0.22}
+
+
 def check_colors(colors: dict) -> list[str]:
     problems = []
     for mode in ("light", "dark"):
@@ -579,6 +590,14 @@ def check_colors(colors: dict) -> list[str]:
             r = contrast(a, b)
             if r < floor - 1e-9:
                 problems.append(f"{mode}: {fg} {a} on {bg} {b} is {r:.2f}:1, needs {floor}:1")
+        page, ink = norm(str(c["background"])), norm(str(c["text_primary"]))
+        bubble = mix(page, norm(str(c["primary"])), BUBBLE_TINT[mode])
+        r = contrast(ink, bubble)
+        if r < TEXT - 1e-9:
+            problems.append(
+                f"{mode}: text_primary {ink} on the user chat bubble {bubble} "
+                f"({BUBBLE_TINT[mode]:.0%} primary over background) is {r:.2f}:1, needs {TEXT}:1"
+            )
     return problems
 
 

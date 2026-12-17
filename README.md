@@ -190,8 +190,12 @@ matching report-email theme under `protocols/email_styles/themes/` and the
 email chart colors, moving a color along its own hue only where it misses 4.5:1
 for text, labels and `accent` (fleet paints it as link text) or 3:1 for
 `primary` and `secondary` on the page and on `surface_1` (fleet uses them only
-as graphics: fills, borders, active bars and a chart series); `--check`
-re-verifies a hand-edited block and runs in the tests.
+as graphics: fills, borders, active bars and a chart series). It also checks
+the user's own chat bubble: fleet paints it as a tint of `primary` over the
+page (14% light / 22% dark) with `text_primary` text and links on it, so
+`text_primary` must reach 4.5:1 on that derived tint too (fleet#2422).
+`--check` re-verifies a hand-edited block and runs in the tests, and both
+`--check` and `--write` reject a palette that fails the bubble pair.
 `assets/make-share-card.py --host fleet.<domain>` then regenerates the unfurl
 card from the strings, the palette and the mark.
 
