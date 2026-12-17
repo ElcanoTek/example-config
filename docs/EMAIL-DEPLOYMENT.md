@@ -132,3 +132,9 @@ remove its variables and restart Fleet.
 | Date | Change |
 |---|---|
 | <date> | Planned |
+
+> **Approval alerts:** When `ses_outbound` is enabled, Fleet also sends automatic
+> plain-text approval-needed alerts (`private: true`, kept out of the shared
+> Outbox) directly via `send_email` (no LLM, no nested approval card) to the
+> conversation owner / active Multiplayer participants, per `approval_alerts:`
+> in `manifest.yaml`.
