@@ -264,3 +264,14 @@ def test_check_accepts_wellformed_washes(value: str) -> None:
     colors = yaml.safe_load((BUNDLE_ROOT / "manifest.yaml").read_text(encoding="utf-8"))["branding"]["colors"]
     colors["light"]["border"] = value
     assert mp.check_colors(colors) == []
+
+
+def test_check_measures_text_on_the_user_chat_bubble_tint() -> None:
+    colors = yaml.safe_load((BUNDLE_ROOT / "manifest.yaml").read_text(encoding="utf-8"))["branding"]["colors"]
+    assert mp.check_colors(colors) == []
+    # A mid-gray ink that passes on the page (~4.6:1) but not on a strong tint of a dark primary.
+    bad = {mode: dict(c) for mode, c in colors.items()}
+    bad["light"].update(background="#FFFFFF", primary="#000000", text_primary="#6E6E6E", text_secondary="#5A5A5A",
+                        text_muted="#5A5A5A", surface_1="#FFFFFF", surface_2="#FFFFFF", accent="#3D3D3D")  # fmt: skip
+    problems = mp.check_colors(bad)
+    assert any("user chat bubble" in p and p.startswith("light:") for p in problems), problems

@@ -555,6 +555,13 @@ PAIRS = [
 ]
 
 
+# fleet paints the user's own chat bubble as a tint of `primary` over the page
+# (web/src/app/globals.css --chat-bubble-user: 14% light / 22% dark) with
+# text_primary on it, and links inside it in text_primary too. Fleet derives the
+# tint, so the check measures it the same way.
+BUBBLE_TINT = {"light": 0.14, "dark": 0.22}
+
+
 def check_colors(colors: dict) -> list[str]:
     problems = []
     for mode in ("light", "dark"):
@@ -579,6 +586,14 @@ def check_colors(colors: dict) -> list[str]:
             r = contrast(a, b)
             if r < floor - 1e-9:
                 problems.append(f"{mode}: {fg} {a} on {bg} {b} is {r:.2f}:1, needs {floor}:1")
+        page, ink = norm(str(c["background"])), norm(str(c["text_primary"]))
+        bubble = mix(page, norm(str(c["primary"])), BUBBLE_TINT[mode])
+        r = contrast(ink, bubble)
+        if r < TEXT - 1e-9:
+            problems.append(
+                f"{mode}: text_primary {ink} on the user chat bubble {bubble} "
+                f"({BUBBLE_TINT[mode]:.0%} primary over background) is {r:.2f}:1, needs {TEXT}:1"
+            )
     return problems
 
 
