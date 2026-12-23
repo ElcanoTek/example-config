@@ -653,3 +653,23 @@ title, deep link, and waiting action — never the staged tool arguments):
    system approval alerts are dispatched directly by Fleet without a nested
    approval card. Set `enabled: false` on the rule (or change `audience` to
    `actor` / `owner`) in `manifest.yaml` to customize or disable.
+
+## Reporting & Outbound Defaults
+
+Both `system_prompts/chat.md` and `system_prompts/default.md` enforce shared
+reporting guardrails across interactive and scheduled runs:
+
+- Identifiers (deal IDs, campaign codes, account numbers, seat IDs) are copied
+  verbatim from the source row for each item rather than carried across turns or
+  reports.
+- Missing or late source reports are stated plainly ("reporting for [date] is
+  pending" in external copy) rather than guessed; derived/calculated metrics
+  disclose their formula the first time they appear.
+- Client- and buyer-facing reporting omits internal plumbing (row caps,
+  filenames, attachments, mailbox searches, internal optimization IDs, patrol
+  names) and keeps campaign anomalies internal. Optimization advice separates
+  sell-side supply curation from buy-side DSP guidance, frames blocking as spend
+  reallocation rather than reducing total investment, and rounds rate KPIs
+  (CTR, CPC, DPVR, CVR) to at most 2 decimal places unless asked otherwise.
+- Outbound `mcp_ses_outbound_send_email` calls leave `from_email` blank so the
+  workspace's configured default SES sender is used.
