@@ -177,6 +177,7 @@ four things:
 | Strings | `app_name`, `login_title`, `login_tagline`, `share_title`, `share_description` | Rendered in-app, in the browser tab, and in social-share cards. |
 | Mark | `logo` | Bundle-relative image path, served straight from this bundle — no web rebuild, nothing copied into fleet. Omit it and the rail shows fleet's own mark. Needs a fleet at/past #886 (2026-07-29). |
 | Unfurl card | `share_image` | The `og:image`/`twitter:image` scrapers show when a deployment link is pasted into Slack/Teams/Discord. PNG/WebP/JPEG, served from the bundle. Needs a fleet at/past #900. |
+| Loading logo | `loading_logo` | Optional animated `.svg` (`assets/northwind-loading.svg`) shown in the chat thinking indicator (served at `/api/brand/loading-logo`); requires Fleet `v2026.12.24.11`+ (`497eb9da`). Remove `branding.loading_logo` before rolling back to an older Fleet binary. |
 | Palette | `colors.light` / `colors.dark` | 19 tokens, applied as a render-blocking stylesheet so even the login page paints in your colors. |
 
 This bundle brands the strings and the neutral zinc palette as **Northwind**,
@@ -471,7 +472,7 @@ repo's `main`) needs only these edits; everything else ships ready:
    the hexes in a comment above `colors:`.
 3. **Mark and card.** Replace `assets/northwind-mark.svg` with the client's mark
    (a square PNG of at least 256x256, or an SVG), point `logo` at it, set
-   `share_image` to `assets/<client>-share.png`, and run
+   `share_image` to `assets/<client>-share.png`, and replace or remove `loading_logo` (`assets/northwind-loading.svg`) so your fork does not keep Northwind\'s animated loading mark, and run
    `python3 assets/make-share-card.py --host fleet.<client domain>` (needs
    Pillow, in `mcp/requirements.txt`, and `rsvg-convert` for an SVG mark).
    Replace `assets/email-logo.png` with the mark for the report-email header:
