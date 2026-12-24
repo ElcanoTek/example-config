@@ -85,6 +85,24 @@ Tools:
 Each tool returns `{"success": True, "data": <parsed JSON>}` or a structured
 `{"success": False, "error": ...}` — it never raises.
 
+## Concurrent calls
+
+Fleet sends each server here up to four calls at once (`max_concurrent_calls: 4`
+in `manifest.yaml`; what it means, how to opt out and which Fleet it needs are in
+the [bundle README](../README.md#concurrent-mcp-calls-and-minimum-fleet-version)).
+A server must stay correct when its calls overlap:
+
+- Keep per-call state in local variables or a `ContextVar`, never in a module global.
+- Give every output file a unique name, or write a temporary file and rename it.
+- Hold an `asyncio.Lock` across any check, `await`, then record sequence, and
+  around login and token refresh. After taking the lock, check whether another
+  call already renewed the token.
+- Never block the event loop: use an async client, or run the blocking work with
+  `asyncio.to_thread`. A thread cannot be interrupted, so work whose call was
+  cancelled still runs to its end or its own timeout.
+
+If a server cannot meet these, set `max_concurrent_calls: 1` on it and say why.
+
 ## Running the tests
 
 The tests call the tool functions directly (no live MCP transport). `httpx` is

@@ -28,11 +28,15 @@ Configuration (read from the environment, never logged):
 Runs over stdio inside the fleet sandbox.
 """
 
+import asyncio
+import functools
 import json
 import logging
 import os
 import re
 import sys
+import uuid
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
@@ -49,6 +53,24 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 mcp = FastMCP("example_api")
+
+
+def _threaded_tool(fn: Callable[..., dict[str, Any]]) -> Callable[..., dict[str, Any]]:
+    """Register blocking `fn` as an async MCP tool run in a worker thread; return `fn` itself.
+
+    FastMCP runs a sync tool on its event loop, so one slow API answer would
+    hold up every other call to this server (manifest max_concurrent_calls).
+    The wrapper keeps the name, docstring and signature, so the schema is the
+    same as registering `fn` directly.
+    """
+
+    @functools.wraps(fn)
+    async def entrypoint(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        return await asyncio.to_thread(fn, *args, **kwargs)
+
+    mcp.tool()(entrypoint)
+    return fn
+
 
 DEFAULT_BASE_URL = "https://api.example.com/v1"
 DEFAULT_TIMEOUT = 30.0
@@ -118,7 +140,7 @@ def _write_receipt(resource: str, payload: dict, result: dict[str, Any]) -> None
     try:
         os.makedirs(out_dir, exist_ok=True)
         stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
-        path = os.path.join(out_dir, f"submit-{stamp}.json")
+        path = os.path.join(out_dir, f"submit-{stamp}-{uuid.uuid4().hex[:8]}.json")
         with open(path, "w", encoding="utf-8") as fh:
             json.dump(
                 {"resource": resource, "payload": payload, "result": result},
@@ -226,7 +248,7 @@ def _request(method: str, path: str, **kwargs: Any) -> dict[str, Any]:
         return _error(f"Response from {method} {path} was not valid JSON: {exc}")
 
 
-@mcp.tool()
+@_threaded_tool
 def api_list_records(resource: str, limit: int = 20) -> dict[str, Any]:
     """List records of a given resource type from the configured REST API.
 
@@ -244,7 +266,7 @@ def api_list_records(resource: str, limit: int = 20) -> dict[str, Any]:
     return _request("GET", resource, params={"limit": limit})
 
 
-@mcp.tool()
+@_threaded_tool
 def api_get_record(resource: str, record_id: str) -> dict[str, Any]:
     """Fetch a single record by id from the configured REST API.
 
@@ -261,7 +283,7 @@ def api_get_record(resource: str, record_id: str) -> dict[str, Any]:
     return _request("GET", f"{resource}/{record_id}")
 
 
-@mcp.tool()
+@_threaded_tool
 def api_submit_record(resource: str, payload: dict) -> dict[str, Any]:
     """Create a new record by POSTing a payload to the configured REST API.
 

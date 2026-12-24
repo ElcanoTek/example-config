@@ -11,6 +11,7 @@ that deployment's variables in, so this file stays the same across clients.
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import contextvars
 import functools
@@ -125,6 +126,29 @@ def _pinned_call(fn):
     )
     functools.update_wrapper(rebuilt, fn)
     return rebuilt
+
+
+# Held from the send-once ledger check until the accepted send is recorded.
+_SEND_ONCE_LOCK = asyncio.Lock()
+
+
+def _one_task_send_at_a_time(fn):
+    """Run a scheduled task's sends one after another.
+
+    Calls to this server overlap (manifest max_concurrent_calls). send_email
+    checks the ledger, waits for SES, and only then records the send, so two
+    overlapping calls would both find it empty and both send. A chat send has
+    no ledger key and does not wait.
+    """
+
+    @functools.wraps(fn)
+    async def wrapper(*args, **kwargs):
+        if not run_ledger.task_email_key():
+            return await fn(*args, **kwargs)
+        async with _SEND_ONCE_LOCK:
+            return await fn(*args, **kwargs)
+
+    return wrapper
 
 
 def _allowed_dirs() -> list[str]:
@@ -695,6 +719,7 @@ def _missing_cid_message(problem: str, missing: list[str]) -> str:
 
 @mcp.tool()
 @_pinned_call
+@_one_task_send_at_a_time
 async def send_email(
     to_email: str,
     subject: str,
@@ -1004,7 +1029,8 @@ async def send_email(
     sent_at = datetime.now(UTC)
     reply_to_addr = os.environ.get("SES_REPLY_TO", "").strip()
     try:
-        raw_message = outbox.build_message(
+        raw_message = await asyncio.to_thread(  # encoding large attachments would hold the loop
+            outbox.build_message,
             sender=sender,
             to=to_recipients,
             cc=cc_recipients,
@@ -1447,7 +1473,8 @@ async def save_email_template(template_id: str, spec: dict[str, Any]) -> Mutable
     The sample is shown to everyone on this deployment: use invented names and numbers unless the person wants the real ones.
     """
     try:
-        return email_template_store.save(template_id, spec, email_template_store.author())
+        # In a thread: the library lock may be held by another chat's server.
+        return await asyncio.to_thread(email_template_store.save, template_id, spec, email_template_store.author())
     except email_template_store.StoreError as exc:
         return {"error": str(exc)}
     except (OSError, ValueError) as exc:
@@ -1461,7 +1488,7 @@ async def delete_email_template(template_id: str) -> MutableMapping[str, Any]:
     Only when a person asks for it by name. The person approves it on a card.
     """
     try:
-        return email_template_store.delete(template_id)
+        return await asyncio.to_thread(email_template_store.delete, template_id)
     except email_template_store.StoreError as exc:
         return {"error": str(exc)}
     except OSError as exc:

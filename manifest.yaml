@@ -212,6 +212,9 @@ mcp_servers:
     type: stdio
     command: python3
     args: ["mcp/knowledge_base.py"]
+    # The server answers up to 4 overlapping calls (fleet docs/MCP-CONCURRENCY.md).
+    # Same for every stdio server below; 1 would mean one call at a time.
+    max_concurrent_calls: 4
     always: true
     env:
       # Optional override for where the handbook JSON lives (documented in
@@ -267,6 +270,7 @@ mcp_servers:
     type: stdio
     command: python3
     args: ["mcp/example_api.py"]
+    max_concurrent_calls: 4
     enabled_env: ["EXAMPLE_API_KEY"]
     account_vars: ["EXAMPLE_API_KEY"]
     env:
@@ -486,6 +490,7 @@ mcp_servers:
     type: stdio
     command: python3
     args: ["mcp/ses_sender.py"]
+    max_concurrent_calls: 4
     enabled_env: ["SES_OUTBOUND_AWS_ACCESS_KEY_ID", "SES_OUTBOUND_AWS_SECRET_ACCESS_KEY", "SES_OUTBOUND_FROM_EMAIL"]
     env:
       AWS_ACCESS_KEY_ID: "${SES_OUTBOUND_AWS_ACCESS_KEY_ID}"

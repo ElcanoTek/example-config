@@ -177,7 +177,7 @@ four things:
 | Strings | `app_name`, `login_title`, `login_tagline`, `share_title`, `share_description` | Rendered in-app, in the browser tab, and in social-share cards. |
 | Mark | `logo` | Bundle-relative image path, served straight from this bundle — no web rebuild, nothing copied into fleet. Omit it and the rail shows fleet's own mark. Needs a fleet at/past #886 (2026-07-29). |
 | Unfurl card | `share_image` | The `og:image`/`twitter:image` scrapers show when a deployment link is pasted into Slack/Teams/Discord. PNG/WebP/JPEG, served from the bundle. Needs a fleet at/past #900. |
-| Loading logo | `loading_logo` | Optional animated `.svg` (`assets/northwind-loading.svg`) shown in the chat thinking indicator (served at `/api/brand/loading-logo`); requires Fleet `v2026.12.24.11`+ (`497eb9da`). Remove `branding.loading_logo` before rolling back to an older Fleet binary. |
+| Loading logo | `loading_logo` | Optional animated `.svg` (`assets/northwind-loading.svg`) shown in the chat thinking indicator (served at `/api/brand/loading-logo`); requires Fleet `v2026.12.24.11`+ (`497eb9da`). Rolling back to an older Fleet needs more than this key removed: see [Concurrent MCP calls and minimum Fleet version](#concurrent-mcp-calls-and-minimum-fleet-version). |
 | Palette | `colors.light` / `colors.dark` | 19 tokens, applied as a render-blocking stylesheet so even the login page paints in your colors. |
 
 This bundle brands the strings and the neutral zinc palette as **Northwind**,
@@ -607,6 +607,36 @@ specifics — names, domains, IPs — stay out of this public template.
   state `ssh http https` only. If the bundle's share card carries a
   placeholder hostname, regenerate it with
   `assets/make-share-card.py --host fleet.<domain>`.
+
+## Concurrent MCP calls and minimum Fleet version
+
+Every stdio server in `manifest.yaml` sets `max_concurrent_calls: 4`: Fleet may
+send that server up to four tool calls at once instead of waiting for each
+answer (allowed values 1 to 16; HTTP servers do not take the key). It does not
+decide which tools the agent runs together: that is still
+`agent_policy.parallel_safe_tools`, which lists reads only.
+
+- **Opt out** by setting `max_concurrent_calls: 1` on that server, with a
+  comment saying why. Do not just delete the line: Fleet's default for a server
+  without the key may change. `mcp/tests/test_mcp_concurrency.py` expects 4
+  everywhere, so record the exception there too.
+- **Changing or adding a server:** follow the rules in
+  [`mcp/README.md`](mcp/README.md#concurrent-calls).
+- **Scheduled email sends stay serialized.** A scheduled task may send one
+  email, so `send_email` calls in a task wait for each other. Chat sends do not.
+- **A cancelled `example_api` call keeps running** in its thread until the API
+  answers or the request times out, so a cancelled submit may still go through.
+
+**Upgrade Fleet before deploying this bundle, and edit the manifest before
+rolling Fleet back.** Fleet refuses to load a manifest with a key it does not
+know:
+
+| Manifest key | Needs Fleet | Before rolling back past it |
+| --- | --- | --- |
+| `max_concurrent_calls` (every stdio server) | `v2026.12.24.10` or later | remove every `max_concurrent_calls` line |
+| `branding.loading_logo` | `v2026.12.24.11` or later | remove the `loading_logo` line |
+
+As shipped, the bundle therefore needs `v2026.12.24.11` or later.
 
 ## Where to go next
 

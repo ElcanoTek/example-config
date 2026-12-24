@@ -5,6 +5,9 @@ EXAMPLE_API_KEY via monkeypatch so the connector is "enabled" for the test, and
 assert that the Bearer header is sent and payloads are POSTed correctly.
 """
 
+import asyncio
+import threading
+
 import example_api as api
 import httpx
 import pytest
@@ -210,3 +213,18 @@ def test_custom_base_url(monkeypatch):
 
     assert result["success"] is True
     assert route.called
+
+
+async def test_tool_calls_overlap(monkeypatch):
+    """Two calls run at once instead of one blocking the event loop for the other."""
+    both_running = threading.Barrier(2, timeout=5)
+
+    def fake_request(*_args, **_kwargs):
+        both_running.wait()  # raises BrokenBarrierError unless both calls get here
+        return {"success": True, "data": None}
+
+    monkeypatch.setattr(api, "_request", fake_request)
+    await asyncio.gather(
+        api.mcp.call_tool("api_get_record", {"resource": "tickets", "record_id": "1"}),
+        api.mcp.call_tool("api_list_records", {"resource": "tickets"}),
+    )

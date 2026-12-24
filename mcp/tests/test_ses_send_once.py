@@ -15,6 +15,8 @@ path suppressed every send on the deployment after the first. See
 tests/utils/test_run_ledger.py::test_shared_workdir_never_suppresses_a_later_task.
 """
 
+import asyncio
+
 import pytest
 from email_fixtures import framed
 from ses_sender import send_email
@@ -189,3 +191,23 @@ async def test_failed_send_is_not_recorded(tmp_path, monkeypatch):
     assert "duplicate_suppressed" not in second
     assert second.get("status") == "queued"
     assert calls["count"] == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("task_identity")
+async def test_overlapping_sends_of_one_task_send_one_email(tmp_path, monkeypatch):
+    """Calls overlap (manifest max_concurrent_calls): the second waits for the first to be recorded."""
+    monkeypatch.setenv("CUTLASS_RUN_WORKDIR", str(tmp_path))
+    calls = {"count": 0}
+
+    async def slow_send_ses(*_args, **_kwargs):
+        calls["count"] += 1
+        await asyncio.sleep(0.05)
+        return {"status_code": 200, "message_id": "msg-1"}
+
+    monkeypatch.setattr("ses_sender._send_ses", slow_send_ses)
+
+    results = await asyncio.gather(_send(), _send(subject="Another Subject"))
+
+    assert calls["count"] == 1
+    assert [r.get("duplicate_suppressed", False) for r in results] == [False, True]
