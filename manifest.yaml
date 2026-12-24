@@ -43,6 +43,7 @@ branding:
   # A client fork replaces it with the client's own mark (a square PNG of at
   # least 256x256, or an SVG).
   logo: "assets/northwind-mark.svg"
+  loading_logo: "assets/northwind-loading.svg"
   #
   # The card link-unfurl scrapers (Slack, Teams, iMessage, Discord) render when
   # a deployment URL is pasted: a 1280x640 PNG/WebP/JPEG (SVG and ICO are
