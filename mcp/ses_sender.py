@@ -32,6 +32,7 @@ from pathlib import PurePath
 from typing import Any
 
 import aioboto3
+import anyio
 import email_render
 import email_template_store
 import outbox
@@ -1059,20 +1060,23 @@ async def send_email(
     if configuration_set:
         request["ConfigurationSetName"] = configuration_set
 
-    result = await _send_ses(request)
-    if "error" in result:
-        return result
+    # Shielded: SES may accept a message whose call is cancelled meanwhile, so the
+    # send is finished and recorded first, or the next send would repeat it.
+    with anyio.CancelScope(shield=True):
+        result = await _send_ses(request)
+        if "error" in result:
+            return result
 
-    # Provider accepted (202) — record for the cross-run send-once guard.
-    # Recording only after acceptance mirrors the orchestrator's semantics: a
-    # failed send never discharges the commitment and stays retryable. The
-    # subject/recipients ride along so a later suppression can say WHICH
-    # email already went out.
-    run_ledger.record_email_sent(
-        dedup_fingerprint,
-        subject=subject,
-        to=str(to_email),
-    )
+        # Provider accepted (202) — record for the cross-run send-once guard.
+        # Recording only after acceptance mirrors the orchestrator's semantics: a
+        # failed send never discharges the commitment and stays retryable. The
+        # subject/recipients ride along so a later suppression can say WHICH
+        # email already went out.
+        run_ledger.record_email_sent(
+            dedup_fingerprint,
+            subject=subject,
+            to=str(to_email),
+        )
 
     if private:
         result["outbox"] = {"status": "private"}

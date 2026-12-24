@@ -17,6 +17,7 @@ tests/utils/test_run_ledger.py::test_shared_workdir_never_suppresses_a_later_tas
 
 import asyncio
 
+import anyio
 import pytest
 from email_fixtures import framed
 from ses_sender import send_email
@@ -211,3 +212,29 @@ async def test_overlapping_sends_of_one_task_send_one_email(tmp_path, monkeypatc
 
     assert calls["count"] == 1
     assert [r.get("duplicate_suppressed", False) for r in results] == [False, True]
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("task_identity")
+async def test_a_send_cancelled_midway_is_still_recorded(tmp_path, monkeypatch):
+    """The MCP server cancels a call through its anyio scope; SES may already have the message."""
+    monkeypatch.setenv("CUTLASS_RUN_WORKDIR", str(tmp_path))
+    calls = {"count": 0}
+    sending = asyncio.Event()
+
+    async def slow_send_ses(*_args, **_kwargs):
+        calls["count"] += 1
+        sending.set()
+        await asyncio.sleep(0.05)
+        return {"status_code": 200, "message_id": "msg-1"}
+
+    monkeypatch.setattr("ses_sender._send_ses", slow_send_ses)
+
+    async with anyio.create_task_group() as group:
+        group.start_soon(_send)
+        await sending.wait()
+        group.cancel_scope.cancel()
+    again = await _send()
+
+    assert calls["count"] == 1
+    assert again.get("duplicate_suppressed") is True
