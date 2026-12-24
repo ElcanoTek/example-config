@@ -228,12 +228,21 @@ async def test_a_send_cancelled_midway_is_still_recorded(tmp_path, monkeypatch):
         await asyncio.sleep(0.05)
         return {"status_code": 200, "message_id": "msg-1"}
 
+    archived = []
+
+    async def slow_archive(*_args, message_id, **_kwargs):
+        await asyncio.sleep(0.01)
+        archived.append(message_id)
+        return {"status": "saved"}
+
     monkeypatch.setattr("ses_sender._send_ses", slow_send_ses)
+    monkeypatch.setattr("ses_sender.outbox.archive", slow_archive)
 
     async with anyio.create_task_group() as group:
         group.start_soon(_send)
         await sending.wait()
         group.cancel_scope.cancel()
+    assert archived == ["msg-1"]
     again = await _send()
 
     assert calls["count"] == 1

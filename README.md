@@ -624,7 +624,8 @@ decide which tools the agent runs together: that is still
   [`mcp/README.md`](mcp/README.md#concurrent-calls).
 - **Scheduled email sends stay serialized.** A scheduled task may send one
   email, so `send_email` calls in a task wait for each other. Chat sends do not. A send
-  already handed to SES is finished and recorded even if its call is cancelled.
+  already handed to SES is finished, recorded and copied to the Outbox even if
+  its call is cancelled.
 - **A cancelled `example_api` call keeps running** in its thread until the API
   answers or the request times out, so a cancelled submit may still go through.
 

@@ -1060,8 +1060,9 @@ async def send_email(
     if configuration_set:
         request["ConfigurationSetName"] = configuration_set
 
-    # Shielded: SES may accept a message whose call is cancelled meanwhile, so the
-    # send is finished and recorded first, or the next send would repeat it.
+    # Shielded: SES may accept a message whose call is cancelled meanwhile. The send
+    # is finished and recorded first, or the next send would repeat it, and its
+    # Outbox copy is written (outbox.archive has its own deadline).
     with anyio.CancelScope(shield=True):
         result = await _send_ses(request)
         if "error" in result:
@@ -1078,25 +1079,25 @@ async def send_email(
             to=str(to_email),
         )
 
-    if private:
-        result["outbox"] = {"status": "private"}
-    else:
-        message_id = str(result.get("message_id", ""))
-        result["outbox"] = await outbox.archive(
-            _SESSION,
-            _aws_region(),
-            raw=raw_message,
-            message_id=message_id,
-            sent_at=sent_at,
-            sender=sender,
-            to=to_recipients,
-            cc=cc_recipients,
-            bcc=bcc_recipients,
-            reply_to=reply_to_addr,
-            subject=subject,
-            content_type=resolved_type,
-            attachments=ses_attachments,
-        )
+        if private:
+            result["outbox"] = {"status": "private"}
+        else:
+            message_id = str(result.get("message_id", ""))
+            result["outbox"] = await outbox.archive(
+                _SESSION,
+                _aws_region(),
+                raw=raw_message,
+                message_id=message_id,
+                sent_at=sent_at,
+                sender=sender,
+                to=to_recipients,
+                cc=cc_recipients,
+                bcc=bcc_recipients,
+                reply_to=reply_to_addr,
+                subject=subject,
+                content_type=resolved_type,
+                attachments=ses_attachments,
+            )
 
     result["status"] = "queued"
     result["content_type"] = resolved_type
