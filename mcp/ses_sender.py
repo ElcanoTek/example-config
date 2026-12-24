@@ -711,117 +711,26 @@ async def send_email(
 ) -> MutableMapping[str, Any]:
     """Send an email via Amazon SES. Every email is branded HTML.
 
-    This is a CALLABLE TOOL - just call it directly, do NOT import it in Python.
+    Build the body with `render_email` first, then call this with the `content_file` and `inline_attachments` it returns and
+    the same subject; never paste or re-type the HTML. HTML outside the branded frame is refused (EB001), even a one-line
+    note. The one exception is a deliberately plain personal note, sent with content_type='text/plain'. Only when a section
+    cannot be expressed as render_email blocks, render by hand from the canonical_template in protocols/email-style.yaml,
+    following its rendering_procedure and pre_send_checklist (themes: protocols/email_styles/themes/<theme_id>.yaml).
 
-    FASTEST PATH: build the body with `render_email` first, then call this tool
-    with the `content_file` and `inline_attachments` it returns and the same
-    subject. Do not paste or re-type the rendered HTML; the file is the email.
+    The body must NEVER mention how the email was made (Amazon SES, theme names, tooling) or internal quality flags and
+    agent reasoning.
 
-    BRANDING IS REQUIRED: HTML outside the branded frame (the
-    canonical_template's container, header and footer) is refused (EB001),
-    even a one-line note, so use render_email. The only unbranded email is a
-    deliberately plain note (a short personal reply, not a report), sent as
-    plain text with content_type='text/plain'.
+    to_email: one address, or several separated by commas, semicolons or newlines.
+    content_file: ABSOLUTE path of a file in your working directory, never /tmp (not visible to this server). Wins over
+      `content`; use it for anything large.
+    attachments: ABSOLUTE paths in your working directory, or {"path": ...} objects; tool results that say to pass an
+      `attachment` value verbatim are used as given.
+    inline_attachments: [{"path", "cid", "mime_type"?}].
+    private: leave False. Every email is copied to the team's shared Outbox, readable by everyone in the organization; set
+      True ONLY when the person asked to keep this one out of it.
 
-    Only when a section cannot be expressed as render_email blocks, render the
-    HTML by hand from the canonical_template embedded in
-    protocols/email-style.yaml. That file is the single source of truth: it
-    mirrors flag/design-system/email-safe.html verbatim, lists the canonical
-    palette and placeholders, and defines the rendering_procedure and
-    pre_send_checklist. Do not hand-roll email HTML.
-
-    To theme a hand-built email, load the selected theme from
-    protocols/email_styles/themes/<theme_id>.yaml (default: the protocol's
-    `themes.default`) and apply its `color_overrides` as literal hex find-replace on
-    the assembled HTML (canonical sections and any component snippets copied in)
-    BEFORE substituting {{placeholders}}. Content type is auto-detected — HTML
-    tags will be sent as text/html.
-
-    RECIPIENT PRIVACY: The email body must NEVER mention internal implementation
-    details such as Amazon SES, theme names, or any tooling used to build or send
-    the email. Recipients should not see how the email was made.
-    This also applies to internal quality flags about instruction conflict resolution
-    or agent reasoning — these belong in logs, not in client-facing email content.
-
-    HTML VALIDATION:
-    Content is validated by the shared `email_lint` module. Each finding has a
-    stable rule code (EH001, EC001, …) and severity. Errors block sending;
-    warnings are surfaced in the response but do not prevent delivery.
-
-    Common rules (see email_lint.RULES for the full catalog):
-    - EH001 — element foster-parented out of a <table>/<tbody> (wrap in <tr><td>)
-    - EH002 — loose text foster-parented out of a table
-    - EH003 — unclosed HTML tags
-    - EP001 — *-pad <td> nested inside another *-pad <td> (unclosed inner table)
-    - EI001-004 — broken <img src> (empty, file://, data:, non-cid/http)
-    - ET001/ET002 — unresolved `{{...}}` / `${...}` tokens in body / subject
-    - EC001 — CSS rgba() (alpha stripped by most clients)
-    - EL101-103 — canonical_template demo content survived in body
-
-    HANDLING LARGE CONTENT (>50KB):
-    For large HTML emails, save content to a file first using run_python, then use
-    content_file parameter instead of content. This avoids JSON serialization limits.
-    Write the file in your working directory (the run workspace) and pass its ABSOLUTE
-    path. Never use /tmp: the sandbox's /tmp is a different filesystem from this
-    server's, so the file is simply "not found" there. A rejected path names the
-    readable roots in its error.
-
-    Example:
-        1. In run_python: with open('email.html', 'w') as f: f.write(html_content)
-           then print(os.path.abspath('email.html'))
-        2. Call send_email with content_file="<that absolute path>"
-
-    ATTACHMENTS:
-    Pass a list of files to attach: bare paths, or objects with a "path" key.
-    Pass the absolute path the file was written to inside the run workspace. On
-    the shared chat client (no per-run task identity) attachment paths MUST be
-    absolute; relative names are refused there, existing or not. A bare name
-    that names nothing is looked up in the run workdir only when this server
-    runs on a dedicated per-run client (a task identity is present; on the
-    shared chat client nothing is searched), or in cwd when no run workdir was
-    handed over and cwd is not the bundle checkout, and used only when exactly
-    one file matches; the temp dir and CUTLASS_ALLOWED_DIRS accept explicit
-    paths but are not searched. Files are read and base64-encoded; MIME types
-    are auto-detected.
-
-    Example:
-        send_email(..., attachments=["<abs path to>/report.pdf", {"path": "<abs path to>/data.csv"}])
-        (absolute paths under your working directory, same rule as content_file)
-
-    Args:
-        to_email: Recipient email address. Supports comma/semicolon/newline separated values.
-        subject: Email subject line
-        content: HTML content (must be styled, not plain text). Can be empty if content_file is provided.
-        content_file: Path to file containing email content. Use this for large content (>50KB)
-                      to avoid JSON serialization issues. Takes precedence over content if both provided.
-        content_type: Usually omit - auto-detected from content
-        cc_emails: Optional list of CC recipients
-        bcc_emails: Optional list of BCC recipients
-        attachments: Optional list of files to attach: bare paths, or objects with a
-            "path" key. Pass the absolute path the file was written to inside the run
-            workspace. On the shared chat client (no per-run task identity) attachment
-            paths MUST be absolute; relative names are refused there, existing or not.
-            A bare name that names nothing is looked up in the run workdir
-            only when this server runs on a dedicated per-run client (a task identity is
-            present; on the shared chat client nothing is searched), or in cwd when no
-            run workdir was handed over and cwd is not the bundle checkout, and used only
-            when exactly one file matches; the temp dir and CUTLASS_ALLOWED_DIRS accept
-            explicit paths but are not searched. Files are read and base64-encoded; MIME
-            types are auto-detected.
-        inline_attachments: Optional list of inline CID attachments. Each item must include
-                            'path' and 'cid', and may include 'mime_type'.
-        private: Leave False. Every email sent is copied to the team's shared Outbox,
-            which everyone in the organization can read. Set True ONLY when the person
-            asked to keep this email out of the Outbox ("keep it private", "don't save
-            it to the Outbox"), never on your own initiative. The email is still sent,
-            to anyone, but not copied. The person's own choice wins: the Private box
-            on fleet's approval card, or a scheduled task set to send privately.
-
-    Returns:
-        Dictionary with: status="queued", message_id, content_type, html_validated,
-        attachments_count and/or inline_attachments_count (if provided), and
-        outbox: {"status": "saved"|"private"|"disabled"|"failed"}. A failed Outbox
-        copy does not mean the email failed: it was sent, so never resend it.
+    HTML errors block sending and name the fix; warnings do not. Status "queued" means sent: a failed `outbox` copy does not
+    mean the email failed, so never resend it.
     """
 
     # The person's choice (approval card, private task) overrides the argument.
@@ -1188,21 +1097,10 @@ async def validate_email_content(
     subject: str = "",
     content_type: str = "",
 ) -> MutableMapping[str, Any]:
-    """Validate HTML email content before sending. Use this to check for errors
-    and fix them before calling send_email.
+    """Validate email content as send_email would, without sending.
 
-    Returns a structured result with:
-    - valid: true if the content would pass send_email validation
-    - findings: list of {rule, severity, message, hint, line} — full detail
-    - errors: list of finding-format strings that would block sending
-    - warnings: list of finding-format strings (non-blocking)
-    - stats: content size, etc.
-
-    Provide either content (HTML string) or content_file (path to HTML file).
-    Pass the intended subject line to catch unresolved template tokens there
-    as well; omit it to validate the body only. The content type is detected
-    as send_email detects it (pass content_type to override): HTML must sit
-    in the branded frame (EB001), and plain text skips the HTML checks.
+    Give `content` or `content_file`; add `subject` to catch unresolved template tokens there. `valid` false: fix every entry
+    in `errors` (rule, message and hint are in `findings`); `warnings` do not block sending.
     """
     actual_content = ""
     source = "content"
@@ -1265,80 +1163,37 @@ async def render_email(
     template: str = "",
     colors: dict[str, str] | None = None,
 ) -> MutableMapping[str, Any]:
-    """Render a branded HTML email from structured content and save it as a file.
+    """Render a branded HTML email from structured content and save it as a file. Use it for any styled email, from a two-line
+    note to a full report: header (client logo and name), footer, mobile layout and theme colors are added. Sends nothing.
+    Pass the returned `content_file`, the same `subject` and `inline_attachments` (plus any chart files) to send_email.
 
-    This is the fast way to send any styled email, from a two-line note to a
-    full report: you supply only the content, and the branded header (the
-    client's logo and name), footer, mobile layout, Outlook fallbacks and theme
-    colors are added for you. It sends nothing. Pass the returned
-    `content_file`, the same `subject` and the returned `inline_attachments`
-    (the logo, plus any chart files you add) to send_email; never paste or
-    re-type the HTML.
+    subject: 35-60 chars reads best.
+    blocks: ordered sections, each with a "type" ("?" = optional; every type but cta also takes "heading"?):
+    - {"type": "text", "paragraphs": [str], "bullets"?: [str]}  Short notes and the sign-off too.
+    - {"type": "headline_metrics", "items": [{"label", "value", "delta"?: "+4.2% WoW", "trend"?: "positive"|"negative"|
+      "neutral"}], "caption"?}  1-6 KPIs, 3-5 reads best.
+    - {"type": "metrics", "items": [{"label", "value"}]}  Compact key figures.
+    - {"type": "callout", "kind": "risk"|"opportunity", "title"?, "text"?, "bullets"?}  ("title", not "heading")
+    - {"type": "table", "columns": [str or {"label", "align"?: "left"|"right"|"center", "width"?: percent}],
+      "rows": [[cell]], "caption"?}  Up to 10 columns; widths sum to 100 when all given. A cell is a string, {"text", "trend":
+      "positive"|"negative"} or {"share": 63.6} (share-of-total bar). Column labels are dimensional (Campaign, Channel,
+      Date), never "Metric" or "Item". Put Spend before Margin.
+    - {"type": "chart", "cid", "alt", "caption"?}  A 1088px-wide PNG you add to inline_attachments as {"path", "cid"}.
+    - {"type": "cta", "text" (<= 25 chars), "url": "https://..."}  Only when the workflow defines one; never invent a URL.
+    - {"type": "closing", "text": str or [str]}
+    output_dir: the ABSOLUTE path of your working directory. output_file: only when a workflow requires an exact path.
+    theme: a protocols/email_styles/themes/ id or a deal-sheet theme id; omit for the default.
+    client_name: header headline; defaults to this deployment's client. headline: 2-6 word title under it, without client
+      name or dates (default the subject).
+    date: ISO, default today (UTC). date_range: the period the numbers cover.
+    badge_label, status: status strip, e.g. "On track" / "Pacing 98% of plan"; give both or neither.
+    preheader: inbox preview text.
+    colors: {"header"?: "#RRGGBB", "accent"?: "#RRGGBB"}, only when the user asked; both carry white text, so too light a
+      color is refused. Never invent brand colors.
+    template: a list_email_templates id, for a kind of email the team sends repeatedly: read it with get_email_template and
+      give each block "section": "<section id>". Nothing renders until the blocks fit its sections, order and limits.
 
-    Args:
-        subject: Email subject (35-60 chars reads best): the inbox line and page title.
-        blocks: Ordered body sections. Each is an object with a "type":
-            - {"type": "text", "heading"?: str, "paragraphs": [str, ...], "bullets"?: [str, ...]}
-              Prose. Use this for short notes and the sign-off too.
-            - {"type": "headline_metrics", "heading"?: str, "items": [{"label", "value",
-              "delta"?: "+4.2% WoW", "trend"?: "positive"|"negative"|"neutral"}], "caption"?: str}
-              (1-6 KPIs; 3-5 reads best)
-            - {"type": "metrics", "heading"?: str, "items": [{"label", "value"}, ...]}
-              Compact key-figures card.
-            - {"type": "callout", "kind": "risk"|"opportunity", "title"?: str, "text"?: str, "bullets"?: [str, ...]}
-            - {"type": "table", "heading"?: str, "columns": ["Channel", "Spend", ...] or
-              [{"label", "align"?: "left"|"right"|"center", "width"?: percent}],
-              "rows": [[cell, ...], ...], "caption"?: str}  Up to 10 columns (6-10 columns
-              automatically use compact desktop sizing and stack into full-width cards on
-              mobile); widths default sensibly and must sum to 100 when all given. A cell is
-              a string, {"text": str, "trend": "positive"|"negative"} for a colored delta,
-              or {"share": 63.6} for a share-of-total bar. Column labels must be dimensional
-              (Campaign, Channel, Date), never "Metric" or "Item". Put Spend before Margin.
-            - {"type": "chart", "heading"?: str, "cid": str, "alt": str, "caption"?: str}
-              A 1088px-wide PNG you pass to send_email as
-              inline_attachments=[{"path": ..., "cid": <same cid>}].
-            - {"type": "cta", "text": str (<= 25 chars), "url": "https://..."}  Only when
-              the workflow defines a call to action; never invent a URL.
-            - {"type": "closing", "heading"?: str, "text": str or [str, ...]}
-        output_dir: The ABSOLUTE path of your working directory (shown under
-            "Working directory" in your instructions). The email is written there.
-        output_file: Optional exact output file path (e.g. when a workflow contract
-            requires a specific body_html_path). If given without output_dir, its
-            parent directory is used as output_dir.
-        theme: Theme id from protocols/email_styles/themes/; defaults to the bundle default.
-        client_name: The header headline beside the logo; defaults to this deployment's
-            client name.
-        date: Header date (ISO, e.g. 2026-10-08); defaults to today (UTC).
-        date_range: Period the numbers cover, shown after the headline.
-        badge_label, status: Status strip under the header, e.g. "On track" /
-            "Pacing 98% of plan". Give both or neither; omitted, there is no strip.
-        preheader: Inbox preview text; defaults to the start of the first paragraph.
-        headline: Short title under the client name, 2-6 words, e.g. "Weekly delivery
-            review". Leave out the client name and dates (both are already in the
-            header). Defaults to the subject.
-        colors: Optional brand colors on top of the theme, when the user asked for
-            them: {"header": "#RRGGBB", "accent": "#RRGGBB"} (either key alone
-            works). header is the band behind the logo and client name; accent
-            is the status badge, the button and the header's top line. Both
-            carry white text, so a color too light for it is refused: pick a
-            darker shade. Never invent brand colors.
-        template: An email template id from list_email_templates. Use one whenever
-            the email is a kind the team sends repeatedly (a weekly client update, a
-            DSP reporting request, an internal brief): read it with
-            get_email_template, then give each block "section": "<section id>".
-            The blocks are checked against the template's sections, order and
-            length limits, and nothing is rendered until they fit; the error lists
-            every problem at once. The template sets the section headings.
-
-    Text formatting: values are escaped, so write plain text. **bold** and line
-    breaks are the only formatting. Real data only: never the template's
-    example names or numbers.
-
-    Returns:
-        content_file (absolute path to pass to send_email), inline_attachments
-        (the header logo's file under cid:brand-logo; pass it to send_email and
-        append your chart files), valid, errors, warnings, content_length, and
-        inline_cids (every cid the email references).
+    Values are escaped: **bold** and line breaks are the only formatting. Real data only, never a template's example values.
     """
     file_arg = output_file.strip()
     directory_arg = output_dir.strip() or (os.path.dirname(file_arg) if file_arg else "")
@@ -1515,10 +1370,9 @@ async def render_email(
 async def list_email_templates() -> MutableMapping[str, Any]:
     """List the email templates: the fixed shapes of emails the team sends repeatedly.
 
-    Call this before writing a recurring kind of email (a weekly client update, a
-    performance report, a DSP reporting request, a budget proposal, an internal
-    brief). When one fits, read it with get_email_template and pass its id to
-    render_email as `template`. When none fits, render_email without a template.
+    Call it before writing a recurring kind of email (weekly client update, performance report, DSP reporting request,
+    budget proposal, internal brief). When one fits, read it with get_email_template and pass its id to render_email as
+    `template`; when none fits, render without one.
     """
     templates: list[dict[str, Any]] = []
     problems: list[str] = []
@@ -1535,15 +1389,8 @@ async def list_email_templates() -> MutableMapping[str, Any]:
 
 @mcp.tool()
 async def get_email_template(template: str) -> MutableMapping[str, Any]:
-    """Read one email template: its sections in order, what goes in each, and the limits.
-
-    Args:
-        template: A template id from list_email_templates.
-
-    Returns the subject and header rules, the writing rules, phrases the email
-    must never contain, and each section's id, block type, instruction and
-    limits. Build the email with render_email(template=<id>), one block per
-    section in the order given.
+    """Read one email template (an id from list_email_templates): its sections in order, their instructions and limits, the
+    writing rules and forbidden phrases. Then call render_email(template=<id>) with one block per section, in order.
     """
     try:
         return email_templates.describe(email_templates.load_template(template))
@@ -1553,47 +1400,24 @@ async def get_email_template(template: str) -> MutableMapping[str, Any]:
 
 @mcp.tool()
 async def check_email_template(template_id: str, spec: dict[str, Any]) -> MutableMapping[str, Any]:
-    """Check a new team email template without saving it.
+    """Check a new team email template without saving it: validates it and renders its sample. Use it before
+    save_email_template and again after each fix.
 
-    Use this before save_email_template, and again after each fix: it validates
-    the template, checks that its sample fits its own sections and limits, and
-    renders the example. Nothing is stored.
+    template_id: lowercase words joined by "-", e.g. monthly-qbr-recap; not a built-in template's id.
+    spec:
+      name, description, use_when: text for the library. audience: "client" or "internal".
+      subject: {"instruction", "max_chars": 70}. max_words?: cap on the whole email's prose.
+      rules: [writing rules]. never_say: [forbidden phrases; "re:<regex>" for a pattern].
+      sections: in order, each {"id", "title", "heading"?: fixed heading, "block": a render_email block type, "kind":
+        "risk"|"opportunity" (callout only), "required": bool, "instruction": what goes in it, "limits": {...}}.
+        Limits: text/callout max_words, max_paragraphs, max_bullets, min_bullets, max_words_per_bullet; closing max_words,
+        max_paragraphs; headline_metrics/metrics min_items, max_items; table max_rows, max_columns.
+      sample: {"subject", "client_name", "headline", "date", "date_range", "badge_label", "status", "blocks": [render_email
+        blocks plus "section": "<id>"]}; it must obey the template's own sections and limits.
+    Leave out "fields" and "promptTemplate" to get the standard form.
 
-    Args:
-        template_id: lowercase words joined by "-", e.g. monthly-qbr-recap. Not
-            the id of a built-in template.
-        spec: the template; see below.
-
-    The template (`spec`) is an object:
-        name, description, use_when: text for the library.
-        audience: "client" or "internal".
-        subject: {"instruction": how to write the subject, "max_chars": 70}
-        max_words: optional cap on the prose of the whole email.
-        rules: [writing rules for the whole email]
-        never_say: [phrases the email must not contain; "re:<regex>" for a pattern]
-        sections: in order, each {"id": "summary", "title": "Summary",
-            "heading": the fixed heading (optional), "block": a render_email block
-            type (text, headline_metrics, metrics, callout, table, chart, cta,
-            closing), "kind": "risk"|"opportunity" (callout only), "required":
-            true|false, "instruction": what goes in it, "limits": {...}}.
-            Limits: text/callout take max_words, max_paragraphs, max_bullets,
-            min_bullets, max_words_per_bullet; closing takes max_words and
-            max_paragraphs; headline_metrics/metrics take min_items and max_items;
-            table takes max_rows and max_columns. Set limits from the email the
-            template is modelled on, with a little room, so it stays that length.
-        sample: the example shown in the library: {"subject", "client_name",
-            "headline", "date", "date_range", "badge_label", "status", "blocks":
-            [...]}, where each block is a render_email block plus "section": "<id>".
-            It must obey the template's own sections and limits.
-    Leave out "fields" and "promptTemplate" to get the standard form (who it is
-    about, Send to, Style, notes).
-
-    The easiest start is an email already built in this chat: one section per
-    block, in order, and the same blocks as the sample. Read a similar existing
-    template with get_email_template for the tone of the instructions.
-
-    Returns {"valid": true, "sections": [...], "sample_words": N} or
-    {"valid": false, "problems": "..."}.
+    Easiest start: an email already built in this chat, one section per block, with limits set a little above its lengths.
+    See get_email_template on a similar template for the tone of instructions.
     """
     try:
         wanted, clean, _ = email_template_store.prepare(template_id, spec)
@@ -1616,21 +1440,11 @@ async def check_email_template(template_id: str, spec: dict[str, Any]) -> Mutabl
 
 @mcp.tool()
 async def save_email_template(template_id: str, spec: dict[str, Any]) -> MutableMapping[str, Any]:
-    """Save a team email template, so this kind of email comes out the same way next time.
+    """Save a team email template, when a person asks to keep an email as a template. Run check_email_template first (same
+    arguments) and fix what it reports. The person approves the save on a card; then the whole team has it in the library
+    and render_email(template=<id>) enforces it. An existing team template id is replaced.
 
-    Use when a person asks to keep an email as a template ("save this as a
-    template", "make this our standard QBR recap"). Run check_email_template
-    first and fix what it reports. The person approves the save on a card; once
-    saved, the template is in the Email templates library for the whole team
-    and render_email(template=<id>) enforces it like a built-in one. Saving an
-    id that is already a team template replaces it.
-
-    The sample is shown to everyone on this deployment. Keep it realistic, and
-    use invented names and numbers unless the person wants the real ones shown.
-
-    Args:
-        template_id: as for check_email_template.
-        spec: as for check_email_template.
+    The sample is shown to everyone on this deployment: use invented names and numbers unless the person wants the real ones.
     """
     try:
         return email_template_store.save(template_id, spec, email_template_store.author())
