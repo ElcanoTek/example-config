@@ -201,13 +201,17 @@ mcp_servers:
   #    never present it as the client's policy, so the connector is `optional`
   #    with `enabled_by_default: false`: it registers (always: true is the
   #    enable gate) but no chat or task gets it unless a user switches it on.
-  #    Replace the handbook with the client's real knowledge (and turn it back
-  #    on), or remove the connector, its agent_policy rows and probe.
+  #    The system prompts name no team knowledge base for the same reason: they
+  #    answer policy questions only from material the organisation provided.
+  #    A CLIENT FORK REMOVES THIS: the connector, its agent_policy rows,
+  #    mcp/knowledge_base.py, mcp/data/handbook.json, its test and
+  #    protocols/ask-the-handbook.md (or replaces the handbook with the client's
+  #    real one, and only then turns the connector on).
   - name: knowledge_base
     optional: true
     enabled_by_default: false
     display_name: "Demo Handbook"
-    description: "Search and read the template's sample handbook for a fictional company, not this organisation's policies."
+    description: "Template placeholder: a fictional company's sample handbook. Not this organisation's policies; never use it to answer a policy question."
     category: knowledge-docs
     type: stdio
     command: python3

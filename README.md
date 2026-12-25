@@ -501,7 +501,9 @@ client bundles in their own PRs.
 
 **Going further** (any fork, any time):
 
-- **Point the knowledge base at your docs.** Replace `mcp/data/handbook.json`
+- **Remove the demo handbook, or point it at your docs.** A client bundle must not
+  ship the fictional one. Delete `mcp/knowledge_base.py`, `mcp/data/handbook.json`,
+  its test, `protocols/ask-the-handbook.md` and its `manifest.yaml` entries, or replace `mcp/data/handbook.json`
   with your own content (and switch the connector back on by default), or edit
   `mcp/knowledge_base.py` to read your wiki, database, or vector store.
 - **Add your MCP servers.** Drop a Python server under `mcp/`, add an entry to
