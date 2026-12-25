@@ -211,7 +211,7 @@ mcp_servers:
     optional: true
     enabled_by_default: false
     display_name: "Demo Handbook"
-    description: "Template placeholder: a fictional company's sample handbook. Not this organisation's policies; never use it to answer a policy question."
+    description: "Search and read the template's placeholder handbook for a fictional company, never this organisation's policies."
     category: knowledge-docs
     type: stdio
     command: python3
