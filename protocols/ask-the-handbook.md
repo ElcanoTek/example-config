@@ -1,5 +1,11 @@
 # Ask the Handbook Protocol
 
+> **TEMPLATE PLACEHOLDER.** The bundled handbook belongs to a fictional company.
+> Run this protocol only when the user names it, to try the mechanics. Never use it
+> to answer a real policy question, and say in every answer that the source is the
+> template's fictional demo handbook. A client fork deletes this file, or replaces
+> the handbook with the client's real one first.
+
 Answer a question about a policy, process, or "how we do things here" using the
 team knowledge base — and cite the article the answer came from. The contract is
 strict: **ground the answer in the handbook, or say you don't know.** Never
@@ -22,8 +28,8 @@ Ask the handbook: how much notice do I need to give to request time off?
 |-----------|----------------|----------------------------------------------------------------------|
 | question  | User task text | The policy/process question to answer from the knowledge base.       |
 
-This protocol uses the always-on `knowledge_base` MCP server (no credentials
-required). Its tools: `mcp_knowledge_base_kb_search`,
+This protocol uses the `knowledge_base` MCP server (no credentials required; off
+by default because its content is a demo). Its tools: `mcp_knowledge_base_kb_search`,
 `mcp_knowledge_base_kb_get_article`, and `mcp_knowledge_base_kb_list_categories`.
 
 ## Step 1 — Search the knowledge base
