@@ -64,6 +64,13 @@ PRIVATE_META_KEY = "fleet/private_emails"
 # can be mangled when a configuration set rewrites the body (open/click
 # tracking), and some relays still refuse it.
 _POLICY = policy.SMTP.clone(cte_type="7bit")
+# Serialize with SMTP's hard 998-character line limit instead of the 78-character
+# soft one. Python 3.15 folds a long parameterless header value by RFC 2047
+# encoding it, so an .xlsx attachment's Content-Type (its subtype alone is 53
+# characters) came out as "application/=?utf-8?q?vnd=2Eopenxml...?=" and SES
+# rejected the whole message: "expected MIME subtype, got =". Building the
+# message still uses _POLICY, so body encoding choices do not change.
+_WIRE_POLICY = _POLICY.clone(max_line_length=998)
 
 
 def fleet_private_choice() -> bool | None:
@@ -144,7 +151,7 @@ def build_message(
             subtype=subtype,
             filename=part.get("FileName") or "attachment",
         )
-    return msg.as_bytes()
+    return msg.as_bytes(policy=_WIRE_POLICY)
 
 
 def _split_mime(content_type: str) -> tuple[str, str]:
